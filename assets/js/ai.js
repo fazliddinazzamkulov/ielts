@@ -88,6 +88,53 @@ List up to 12 of the most important mistakes, in the order they appear.`;
     return parseJSON(txt);
   }
 
+
+  const SPEAKING_RUBRIC = `You are an experienced IELTS Speaking examiner. You will receive the candidate's recorded answers (audio) to IELTS Speaking questions. Listen carefully and assess them realistically and strictly, as a trained examiner would. Do not inflate scores. The candidate is a Russian/Uzbek/Kazakh-speaking learner (around A2–B1 now).
+
+Criteria (each a whole band 0–9): Fluency and Coherence (FC), Lexical Resource (LR), Grammatical Range and Accuracy (GRA), Pronunciation (P). Overall = mean rounded to the nearest 0.5. Very short answers, long silences or answers in another language must lower the scores. If an answer is silent or unintelligible, say so.
+
+Write ALL comments in Russian (simple and clear). Keep transcripts, quotes and corrections in English.
+Return ONLY valid JSON:
+{
+  "overall": number,
+  "criteria": [
+    {"code":"FC","name":"Fluency and Coherence","band":number,"comment":"2-3 предложения"},
+    {"code":"LR","name":"Lexical Resource","band":number,"comment":"..."},
+    {"code":"GRA","name":"Grammatical Range and Accuracy","band":number,"comment":"..."},
+    {"code":"P","name":"Pronunciation","band":number,"comment":"..."}
+  ],
+  "summary": "1-2 предложения",
+  "answers": [{"q":"question","transcript":"what the candidate actually said","comment":"коротко по-русски","better":"a natural Band 7 version of this answer, same ideas"}],
+  "mistakes": [{"original":"...","fixed":"...","why":"..."}],
+  "pronunciation": [{"word":"word or phrase pronounced unclearly","tip":"как произносить, по-русски"}],
+  "nextSteps": ["3 конкретных шага"]
+}
+Include every answer in "answers" in order. Up to 10 mistakes, up to 8 pronunciation points.`;
+
+  async function checkSpeaking(items) {
+    const s = Store.settings();
+    if (!s.apiKey) throw new Error('NO_KEY');
+    const model = s.model || FALLBACK_MODEL;
+    const parts = [{ text: 'IELTS Speaking test recording. Answers follow in order.' }];
+    items.forEach((it, i) => {
+      parts.push({ text: `\nAnswer ${i + 1} — Part ${it.part}. Question: ${it.q} (speaking time ${Math.round(it.seconds)} s)` });
+      parts.push({ inline_data: { mime_type: it.audio.mime, data: it.audio.data } });
+    });
+    const body = {
+      system_instruction: { parts: [{ text: SPEAKING_RUBRIC }] },
+      contents: [{ role: 'user', parts }],
+      generationConfig: { temperature: 0.2, responseMimeType: 'application/json' }
+    };
+    const r = await fetch(`${BASE}/${model}:generateContent`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': s.apiKey }, body: JSON.stringify(body)
+    });
+    if (!r.ok) throw new Error(await errText(r));
+    const j = await r.json();
+    const txt = ((((j.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || '').join('').trim();
+    if (!txt) throw new Error('Пустой ответ модели. Попробуйте ещё раз.');
+    return parseJSON(txt);
+  }
+
   function parseJSON(t) {
     t = t.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
     try { return JSON.parse(t); }
@@ -109,5 +156,5 @@ List up to 12 of the most important mistakes, in the order they appear.`;
     return Math.round(raw * 2) / 2;
   }
 
-  window.AI = { listModels, checkEssay, countWords, writingOverall };
+  window.AI = { listModels, checkEssay, checkSpeaking, countWords, writingOverall };
 })();

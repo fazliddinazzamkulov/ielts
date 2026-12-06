@@ -6,7 +6,12 @@
     essays: [],           // { id, taskId, type, prompt, text, words, date, minutes, result, mode }
     drafts: {},           // taskId -> text
     settings: { apiKey: '', model: '', examDate: '2027-03-27', target: 6.5, name: '' },
-    days: {}              // 'YYYY-MM-DD' -> true (study days for streak)
+    days: {},             // 'YYYY-MM-DD' -> true (study days for streak)
+    tests: [],            // reading/listening results
+    speaking: [],         // speaking sessions
+    vocab: {},            // wordId -> { box, due }
+    typing: [],           // { level, wpm, acc, date }
+    mocks: []             // { id, start, L, R, W, S }
   });
 
   function load() {
@@ -56,6 +61,18 @@
     essay: (id) => state.essays.find(e => e.id === id),
     updateEssay(id, patch) { const e = this.essay(id); if (e) { Object.assign(e, patch); save(); } return e; },
     deleteEssay(id) { state.essays = state.essays.filter(e => e.id !== id); save(); },
+    addTest(t) { t.id = 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); t.date = Date.now(); state.tests.unshift(t); this.markDay(); save(); return t; },
+    test: (id) => state.tests.find(t => t.id === id),
+    addSpeaking(x) { x.id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); x.date = Date.now(); state.speaking.unshift(x); this.markDay(); save(); return x; },
+    speakingRec: (id) => state.speaking.find(x => x.id === id),
+    updateSpeaking(id, patch) { const x = state.speaking.find(s => s.id === id); if (x) { Object.assign(x, patch); save(); } return x; },
+    deleteSpeaking(id) { state.speaking = state.speaking.filter(x => x.id !== id); save(); },
+    word: (id) => state.vocab[id],
+    setWord(id, v) { state.vocab[id] = v; this.markDay(); save(); },
+    addTyping(r) { r.date = Date.now(); state.typing.unshift(r); state.typing = state.typing.slice(0, 200); this.markDay(); save(); },
+    newMock() { const m = { id: 'm' + Date.now().toString(36), start: Date.now() }; state.mocks.unshift(m); save(); return m; },
+    mock: (id) => state.mocks.find(m => m.id === id),
+    setMockPart(id, k, v) { const m = state.mocks.find(x => x.id === id); if (m) { m[k] = v; save(); } },
     exportJSON: () => JSON.stringify(state, null, 2),
     importJSON(text) { const d = JSON.parse(text); state = Object.assign(defaults(), d); save(); },
     reset() { const keep = state.settings; state = defaults(); state.settings = keep; save(); }

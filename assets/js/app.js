@@ -1,8 +1,16 @@
 /* BandUp — app shell, router and views */
 (function () {
   const app = document.getElementById('app');
-  const COURSE = window.WRITING_COURSE;
-  const LESSONS = COURSE.modules.flatMap(m => m.lessons.map(l => Object.assign({ module: m.id, moduleTitle: m.title }, l)));
+  window.WRITING_COURSE.skill = 'writing'; window.WRITING_COURSE.title = 'Writing';
+  const COURSES = { listening: window.LISTENING_COURSE, reading: window.READING_COURSE, writing: window.WRITING_COURSE, speaking: window.SPEAKING_COURSE };
+  const SKILLS = [
+    { id: 'listening', title: 'Listening', icon: 'headphones', meta: '4 части · 40 вопросов · ~30 мин' },
+    { id: 'reading', title: 'Reading', icon: 'read', meta: '3 текста · 40 вопросов · 60 мин' },
+    { id: 'writing', title: 'Writing', icon: 'pen', meta: '2 задания · 60 мин' },
+    { id: 'speaking', title: 'Speaking', icon: 'mic', meta: '3 части · 11–14 мин' }
+  ];
+  const LESSONS = Object.values(COURSES).flatMap(c => c.modules.flatMap(m => m.lessons.map(l => Object.assign({ module: m.id, moduleTitle: m.title, skill: c.skill }, l))));
+  const courseHref = (skill) => skill === 'writing' ? '#/writing' : '#/course/' + skill;
   const TASKS = window.WRITING_TASKS;
   const MIN_WORDS = { t1: 150, t2: 250 };
   const MINUTES = { t1: 20, t2: 40 };
@@ -27,32 +35,36 @@
   function shell(route, content) {
     const r = route[0] || '';
     const is = (...names) => names.includes(r);
+    const sk = (id) => (r === 'course' && route[1] === id) || (id === 'writing' && is('writing')) || (r === 'lesson' && (LESSONS.find(l => l.id === route[1]) || {}).skill === id);
     const logo = `<div class="logo"><span class="logo-mark"><svg viewBox="0 0 24 24"><path d="M5 19h3.5v-6H5zM10.25 19h3.5V9h-3.5zM15.5 19H19V5h-3.5z" fill="#D6FF3B"/></svg></span>BandUp</div>`;
     return `
     <div class="shell">
       <aside class="sidebar">
         ${logo}
         ${navItem('#/', 'home', 'Главная', is(''))}
-        <div class="nav-label">Навыки</div>
-        ${navItem('#/writing', 'pen', 'Writing', is('writing', 'lesson'))}
-        ${navItem('#/soon/reading', 'read', 'Reading', is('soon') && route[1] === 'reading', 'soon')}
-        ${navItem('#/soon/listening', 'headphones', 'Listening', is('soon') && route[1] === 'listening', 'soon')}
-        ${navItem('#/soon/speaking', 'mic', 'Speaking', is('soon') && route[1] === 'speaking', 'soon')}
+        <div class="nav-label">Курсы</div>
+        ${navItem('#/course/listening', 'headphones', 'Listening', sk('listening'))}
+        ${navItem('#/course/reading', 'read', 'Reading', sk('reading'))}
+        ${navItem('#/writing', 'pen', 'Writing', sk('writing'))}
+        ${navItem('#/course/speaking', 'mic', 'Speaking', sk('speaking'))}
         <div class="nav-label">Тренировка</div>
-        ${navItem('#/practice', 'file', 'Практика', is('practice', 'write'))}
-        ${navItem('#/exam', 'clock', 'Пробный экзамен', is('exam', 'exam-result'))}
+        ${navItem('#/tests', 'clock', 'Тесты', is('tests', 'test-result', 'mock', 'exam', 'exam-result'))}
+        ${navItem('#/practice', 'file', 'Практика Writing', is('practice', 'write'))}
+        ${navItem('#/speaking', 'mic', 'Симулятор речи', is('speaking', 'speaking-result'))}
+        ${navItem('#/vocab', 'layers', 'Словарь', is('vocab'))}
+        ${navItem('#/typing', 'bars', 'Клавиатура', is('typing'))}
         ${navItem('#/history', 'history', 'Мои работы', is('history', 'essay'))}
-        <div style="flex:1"></div>
+        <div style="flex:1;min-height:12px"></div>
         ${navItem('#/settings', 'sliders', 'Настройки', is('settings'))}
       </aside>
       <header class="topbar">${logo}<a class="icon-btn" href="#/history" aria-label="Мои работы">${icon('history')}</a></header>
       <main class="main">${content}</main>
       <nav class="tabbar">
         <a class="tab ${is('') ? 'active' : ''}" href="#/">${icon('home')}Главная</a>
-        <a class="tab ${is('writing', 'lesson') ? 'active' : ''}" href="#/writing">${icon('book')}Курс</a>
-        <a class="tab ${is('practice', 'write') ? 'active' : ''}" href="#/practice">${icon('pen')}Практика</a>
-        <a class="tab ${is('exam', 'exam-result') ? 'active' : ''}" href="#/exam">${icon('clock')}Экзамен</a>
-        <a class="tab ${is('settings') ? 'active' : ''}" href="#/settings">${icon('sliders')}Ещё</a>
+        <a class="tab ${is('skills', 'writing', 'course', 'lesson') ? 'active' : ''}" href="#/skills">${icon('book')}Курсы</a>
+        <a class="tab ${is('vocab') ? 'active' : ''}" href="#/vocab">${icon('layers')}Слова</a>
+        <a class="tab ${is('tests', 'test-result', 'mock', 'exam', 'exam-result', 'speaking', 'speaking-result', 'practice', 'write') ? 'active' : ''}" href="#/tests">${icon('clock')}Тесты</a>
+        <a class="tab ${is('more', 'settings', 'typing', 'history', 'essay') ? 'active' : ''}" href="#/more">${icon('sliders')}Ещё</a>
       </nav>
     </div>`;
   }
@@ -60,14 +72,15 @@
   /* ---------------- Router ---------------- */
   function route() {
     cleanup.forEach(fn => fn()); cleanup = [];
-    const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').filter(Boolean);
+    const parts = (location.hash.replace(/^#\/?/, '').split('?')[0] || '').split('/').filter(Boolean);
     const [name, arg] = parts;
     const views = {
-      '': dashboard, writing: course, lesson: () => lessonView(arg), practice, write: () => writeView(arg),
+      '': dashboard, writing: () => course('writing'), course: () => course(arg), lesson: () => lessonView(arg), practice, write: () => writeView(arg),
+      skills, tests, mock: mockView, more,
       essay: () => essayView(arg), history: historyView, exam: examIntro, 'exam-run': examRun, 'exam-result': () => examResult(arg),
       settings, soon: () => soon(arg)
     };
-    const v = views[name || ''] || dashboard;
+    const v = views[name || ''] || (window.VIEWS[name] ? () => window.VIEWS[name](arg, parts) : dashboard);
     const out = v();
     if (out === null) return; // view rendered itself (exam overlay)
     app.innerHTML = shell(parts, out.html);
@@ -77,8 +90,9 @@
   window.addEventListener('hashchange', route);
 
   /* ---------------- Helpers ---------------- */
-  function nextLesson() { return LESSONS.find(l => !(Store.lesson(l.id) || {}).done) || null; }
-  function doneCount() { return LESSONS.filter(l => (Store.lesson(l.id) || {}).done).length; }
+  const skillLessons = (skill) => skill ? LESSONS.filter(l => l.skill === skill) : LESSONS;
+  function nextLesson(skill) { return skillLessons(skill).find(l => !(Store.lesson(l.id) || {}).done) || null; }
+  function doneCount(skill) { return skillLessons(skill).filter(l => (Store.lesson(l.id) || {}).done).length; }
   function daysLeft() {
     const d = new Date(Store.settings().examDate + 'T09:00:00');
     return Math.max(0, Math.ceil((d - new Date()) / 86400000));
@@ -98,80 +112,174 @@
   }
 
   /* ---------------- Dashboard ---------------- */
+  function lastBand(kind) {
+    const st = Store.get();
+    if (kind === 'listening' || kind === 'reading') { const t = st.tests.find(x => x.kind === kind && x.band !== null); return t ? t.band : null; }
+    if (kind === 'writing') { const e = st.essays.filter(bandOf).slice(0, 3).map(bandOf); return e.length ? Math.round(e.reduce((a, b) => a + b, 0) / e.length * 2) / 2 : null; }
+    if (kind === 'speaking') { const x = st.speaking.find(s => s.result); return x ? x.result.overall : null; }
+    return null;
+  }
   function dashboard() {
-    const s = Store.settings(), st = Store.get();
+    const s = Store.settings();
     const nl = nextLesson(), done = doneCount(), total = LESSONS.length;
-    const checked = st.essays.filter(bandOf);
-    const last3 = checked.slice(0, 3).map(bandOf);
-    const avg = last3.length ? (Math.round((last3.reduce((a, b) => a + b, 0) / last3.length) * 2) / 2) : null;
+    const known = window.VOCAB.groups.reduce((a, g) => a + g.words.filter(w => (Store.word(w.id) || {}).box >= 4).length, 0);
     const today = new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long' });
-    const dl = daysLeft();
+    const dl = daysLeft(), streak = Store.streak();
     const html = `
     <div class="container">
       <div class="page-head">
         <div class="eyebrow">${esc(today)}</div>
         <h1>${s.name ? 'Привет, ' + esc(s.name) : 'Подготовка к <span class="mark">IELTS</span>'}</h1>
       </div>
-
       <div class="card dark">
         <div class="row between wrap" style="align-items:flex-end">
           <div><div class="hero-count">${dl}<small>${plural(dl, 'день', 'дня', 'дней')} до экзамена</small></div></div>
           <div class="pill lime">Цель: ${s.target}</div>
         </div>
-        <div style="margin-top:22px" class="row between small"><span class="muted">Курс Writing</span><span>${done} / ${total}</span></div>
+        <div style="margin-top:22px" class="row between small"><span class="muted">Все курсы</span><span>${done} / ${total} уроков</span></div>
         <div class="progress lime" style="margin-top:8px"><i style="width:${(done / total) * 100}%"></i></div>
       </div>
-
       ${nl ? `
       <a class="card link white" href="#/lesson/${nl.id}" style="margin-top:12px">
         <div class="row between">
-          <div class="grow"><div class="eyebrow" style="margin-bottom:6px">Следующий шаг · ${esc(nl.moduleTitle)}</div>
+          <div class="grow"><div class="eyebrow" style="margin-bottom:6px">Следующий урок · ${esc(COURSES[nl.skill].title)}</div>
           <h3>${esc(nl.title)}</h3><div class="muted small" style="margin-top:4px">${nl.minutes} мин</div></div>
           <span class="btn sm">${done ? 'Продолжить' : 'Начать'}</span>
         </div>
-      </a>` : `
-      <div class="card white" style="margin-top:12px"><h3>Курс Writing пройден</h3><p class="muted" style="margin:6px 0 0">Теперь пишите практику и пробные экзамены.</p></div>`}
-
+      </a>` : ''}
       <div class="grid-3" style="margin-top:12px">
-        <div class="card stat"><div class="num">${done}</div><div class="lbl">${plural(done, 'урок', 'урока', 'уроков')}</div></div>
-        <div class="card stat"><div class="num">${st.essays.length}</div><div class="lbl">${plural(st.essays.length, 'работа', 'работы', 'работ')}</div></div>
-        <div class="card stat"><div class="num">${avg !== null ? avg : '—'}</div><div class="lbl">балл Writing</div></div>
+        <div class="card stat"><div class="num">${streak}</div><div class="lbl">${plural(streak, 'день', 'дня', 'дней')} подряд</div></div>
+        <div class="card stat"><div class="num">${known}</div><div class="lbl">слов выучено</div></div>
+        <div class="card stat"><div class="num">${Store.get().essays.length + Store.get().tests.length}</div><div class="lbl">работ и тестов</div></div>
       </div>
-
       <div class="section">
-        <h2>План подготовки</h2>
-        <div class="roadmap">
-          <a class="road active" href="#/writing">${icon('pen')}<div class="grow"><b>1. Writing</b><div class="small" style="opacity:.7">Основы, Task 1, Task 2</div></div>${icon('right', 'sm')}</a>
-          <div class="road soon">${icon('read')}<div class="grow"><b>2. Reading</b><div class="small">следующий этап</div></div>${icon('lock', 'sm')}</div>
-          <div class="road soon">${icon('headphones')}<div class="grow"><b>3. Listening</b></div>${icon('lock', 'sm')}</div>
-          <div class="road soon">${icon('mic')}<div class="grow"><b>4. Speaking</b></div>${icon('lock', 'sm')}</div>
-          <div class="road soon">${icon('clock')}<div class="grow"><b>5. Полный пробный тест</b></div>${icon('lock', 'sm')}</div>
+        <h2>Курсы</h2>
+        <div class="grid-2">${SKILLS.map(sk => {
+          const d = doneCount(sk.id), t = skillLessons(sk.id).length, b = lastBand(sk.id);
+          return `<a class="card link" href="${courseHref(sk.id)}">
+            <div class="row between">${icon(sk.icon)}${b !== null ? `<span class="pill dark">Band ${b}</span>` : ''}</div>
+            <h3 style="margin-top:14px">${sk.title}</h3><div class="muted small" style="margin:2px 0 12px">${sk.meta}</div>
+            <div class="row" style="gap:10px"><div class="progress grow"><i style="width:${d / t * 100}%"></i></div><span class="small muted">${d}/${t}</span></div></a>`;
+        }).join('')}</div>
+      </div>
+      <div class="section">
+        <h2>Тренировка</h2>
+        <div class="list">
+          <a class="list-item" href="#/mock">${icon('flag')}<div class="grow"><div class="li-title">Полный пробный тест</div><div class="li-meta">Listening, Reading, Writing, Speaking — общий балл</div></div>${icon('right', 'sm')}</a>
+          <a class="list-item" href="#/vocab">${icon('layers')}<div class="grow"><div class="li-title">Словарь и синонимы</div><div class="li-meta">Карточки на каждый день</div></div>${icon('right', 'sm')}</a>
+          <a class="list-item" href="#/typing">${icon('bars')}<div class="grow"><div class="li-title">Клавиатура</div><div class="li-meta">Скорость печати для Writing</div></div>${icon('right', 'sm')}</a>
         </div>
       </div>
-
-      ${st.essays.length ? `
-      <div class="section">
-        <div class="row between" style="margin-bottom:8px"><h2>Последние работы</h2><a class="small muted" href="#/history">Все</a></div>
-        <div class="list">${st.essays.slice(0, 3).map(essayRow).join('')}</div>
-      </div>` : ''}
     </div>`;
     return { html };
   }
 
+  /* ---------------- Skills / Tests / More / Mock ---------------- */
+  function skills() {
+    const html = `<div class="container"><div class="page-head"><h1>Курсы</h1><p class="lead">Уроки по шагам для каждой части экзамена.</p></div>
+      <div class="list">${SKILLS.map(sk => { const d = doneCount(sk.id), t = skillLessons(sk.id).length;
+        return `<a class="list-item" href="${courseHref(sk.id)}"><div class="li-num ${d === t ? 'done' : ''}">${icon(sk.icon, 'sm')}</div><div class="grow"><div class="li-title">${sk.title}</div><div class="li-meta">${d} из ${t} уроков · ${sk.meta}</div></div>${icon('right', 'sm')}</a>`; }).join('')}</div></div>`;
+    return { html };
+  }
+  function more() {
+    const html = `<div class="container"><div class="page-head"><h1>Ещё</h1></div><div class="list">
+      <a class="list-item" href="#/typing">${icon('bars')}<div class="grow"><div class="li-title">Клавиатура</div></div>${icon('right', 'sm')}</a>
+      <a class="list-item" href="#/practice">${icon('file')}<div class="grow"><div class="li-title">Практика Writing</div></div>${icon('right', 'sm')}</a>
+      <a class="list-item" href="#/history">${icon('history')}<div class="grow"><div class="li-title">Мои работы Writing</div></div>${icon('right', 'sm')}</a>
+      <a class="list-item" href="#/settings">${icon('sliders')}<div class="grow"><div class="li-title">Настройки</div></div>${icon('right', 'sm')}</a></div></div>`;
+    return { html };
+  }
+  function tests() {
+    const st = Store.get();
+    const R = window.READING_TESTS[0], L = window.LISTENING_TESTS[0];
+    const res = st.tests.slice(0, 8);
+    const html = `
+    <div class="container">
+      <div class="page-head"><div class="eyebrow">Экзаменационный интерфейс</div><h1>Тесты</h1>
+        <p class="lead">Полные тесты с таймером в формате компьютерного экзамена или практика по частям.</p></div>
+      <a class="card link dark" href="#/mock"><div class="row between"><div class="grow"><h3>Полный пробный тест</h3><div class="muted small" style="margin-top:4px">Listening → Reading → Writing → Speaking, общий балл</div></div>${icon('right')}</div></a>
+      <div class="section"><h2>Listening</h2><div class="list">
+        <a class="list-item" href="#/test/${L.id}/exam"><div class="li-num next">${icon('clock', 'sm')}</div><div class="grow"><div class="li-title">${esc(L.title)} — полный</div><div class="li-meta">4 части · 40 вопросов · запись один раз</div></div>${icon('right', 'sm')}</a>
+        ${L.parts.map((p, i) => `<a class="list-item" href="#/test/${L.id}/practice/${i}"><div class="li-num">${i + 1}</div><div class="grow"><div class="li-title">Практика: ${esc(p.title)}</div><div class="li-meta">можно повторять запись</div></div>${icon('right', 'sm')}</a>`).join('')}
+      </div></div>
+      <div class="section"><h2>Reading</h2><div class="list">
+        <a class="list-item" href="#/test/${R.id}/exam"><div class="li-num next">${icon('clock', 'sm')}</div><div class="grow"><div class="li-title">${esc(R.title)} — полный</div><div class="li-meta">3 текста · 40 вопросов · 60 минут</div></div>${icon('right', 'sm')}</a>
+        ${R.parts.map((p, i) => `<a class="list-item" href="#/test/${R.id}/practice/${i}"><div class="li-num">${i + 1}</div><div class="grow"><div class="li-title">Практика: ${esc(p.passage.title)}</div><div class="li-meta">${esc(p.title)} · без ограничения времени</div></div>${icon('right', 'sm')}</a>`).join('')}
+      </div></div>
+      <div class="section"><h2>Writing и Speaking</h2><div class="list">
+        <a class="list-item" href="#/exam">${icon('pen')}<div class="grow"><div class="li-title">Пробный экзамен Writing</div><div class="li-meta">Task 1 + Task 2 · 60 минут</div></div>${icon('right', 'sm')}</a>
+        <a class="list-item" href="#/speaking">${icon('mic')}<div class="grow"><div class="li-title">Симулятор Speaking</div><div class="li-meta">Экзаменатор голосом, проверка ИИ</div></div>${icon('right', 'sm')}</a>
+      </div></div>
+      ${res.length ? `<div class="section"><h2>Последние результаты</h2><div class="list">${res.map(t => {
+        const T = window.CD.findTest(t.testId);
+        return `<a class="list-item" href="#/test-result/${t.id}"><div class="li-num done">${t.band !== null ? t.band : t.score}</div><div class="grow"><div class="li-title">${esc(T ? T.title : t.testId)}${t.parts.length === 1 && T ? ' · ' + esc(T.parts[t.parts[0]].title) : ''}</div>
+          <div class="li-meta">${t.score}/${t.total} · ${fmtDate(t.date)} · ${t.mode === 'exam' ? 'экзамен' : 'практика'}</div></div>${icon('right', 'sm')}</a>`;
+      }).join('')}</div></div>` : ''}
+    </div>`;
+    return { html };
+  }
+  function mockView() {
+    const st = Store.get();
+    const html = `<div class="container"><div class="page-head"><div class="eyebrow">Около 3 часов</div><h1>Полный пробный тест</h1>
+      <p class="lead">Проходите части по порядку, как на экзамене. Можно сделать перерыв между частями.</p></div><div id="mockBox"></div></div>`;
+    function render() {
+      m = Store.get().mocks[0];
+      const box = $('#mockBox');
+      if (!m) {
+        box.innerHTML = `<button class="btn" id="mkNew">Начать новый тест ${icon('right', 'sm')}</button>`;
+        $('#mkNew').onclick = () => { Store.newMock(); render(); }; return;
+      }
+      const tL = m.L && Store.test(m.L), tR = m.R && Store.test(m.R);
+      const wEs = m.W ? Store.get().essays.filter(e => e.examId === m.W) : [];
+      const w1 = wEs.find(e => e.type === 't1'), w2 = wEs.find(e => e.type === 't2');
+      const bW = w1 && w2 && bandOf(w1) !== null && bandOf(w2) !== null ? AI.writingOverall(bandOf(w1), bandOf(w2)) : null;
+      const sp = m.S && Store.speakingRec(m.S); const bS = sp && sp.result ? sp.result.overall : null;
+      const bands = [tL && tL.band, tR && tR.band, bW, bS];
+      const all = bands.every(b => typeof b === 'number');
+      const overall = all ? Math.round(bands.reduce((a, b) => a + b, 0) / 4 * 2) / 2 : null;
+      const step = (k, title, meta, href, doneHref, band, doneTxt) => `<div class="list-item">
+        <div class="li-num ${band !== null && band !== undefined ? 'done' : ''}">${band !== null && band !== undefined ? band : k}</div>
+        <div class="grow"><div class="li-title">${title}</div><div class="li-meta">${meta}</div></div>
+        ${doneHref ? `<a class="btn sm ghost" href="${doneHref}">${doneTxt || 'Результат'}</a>` : `<a class="btn sm" href="${href}">Начать</a>`}</div>`;
+      box.innerHTML = `
+        ${overall !== null ? `<div class="card dark" style="margin-bottom:16px"><div class="muted small">Overall band (примерно)</div><div class="band-big">${overall.toFixed(1)}</div>
+          <p class="muted small" style="margin:10px 0 0">L ${bands[0]} · R ${bands[1]} · W ${bands[2]} · S ${bands[3]}</p></div>` : ''}
+        <div class="card white"><div class="list">
+          ${step(1, 'Listening', '~30 минут · запись один раз', `#/test/listening-1/exam?mock=${m.id}`, tL ? '#/test-result/' + tL.id : null, tL ? tL.band : null)}
+          ${step(2, 'Reading', '60 минут · 3 текста', `#/test/reading-1/exam?mock=${m.id}`, tR ? '#/test-result/' + tR.id : null, tR ? tR.band : null)}
+          ${step(3, 'Writing', '60 минут · Task 1 + Task 2', `#/exam?mock=${m.id}`, m.W ? '#/exam-result/' + m.W : null, bW, bW === null && m.W ? 'Проверить' : 'Результат')}
+          ${step(4, 'Speaking', '11–14 минут · микрофон', `#/speaking/full?mock=${m.id}`, sp ? '#/speaking-result/' + sp.id : null, bS)}
+        </div></div>
+        <p class="hint" style="margin-top:14px">Баллы Listening и Reading считаются по примерной шкале, Writing и Speaking оценивает ИИ.</p>
+        ${all ? `<button class="btn ghost" id="mkAgain" style="margin-top:12px">Новый пробный тест</button>` : ''}`;
+      const a = $('#mkAgain'); if (a) a.onclick = () => { Store.newMock(); render(); };
+    }
+    return { html, mount: render };
+  }
+
   /* ---------------- Course ---------------- */
-  function course() {
-    const nl = nextLesson(); const done = doneCount();
+  function course(skill) {
+    const COURSE = COURSES[skill] || COURSES.writing; skill = COURSE.skill;
+    const SL = skillLessons(skill);
+    const nl = nextLesson(skill); const done = doneCount(skill);
+    const extra = {
+      writing: `<a class="btn" href="#/practice">Практика Writing</a><a class="btn ghost" href="#/exam">Пробный экзамен</a>`,
+      reading: `<a class="btn" href="#/test/reading-1/exam">Полный тест Reading</a><a class="btn ghost" href="#/tests">Практика по текстам</a>`,
+      listening: `<a class="btn" href="#/test/listening-1/exam">Полный тест Listening</a><a class="btn ghost" href="#/tests">Практика по частям</a>`,
+      speaking: `<a class="btn" href="#/speaking">Симулятор Speaking</a>`
+    }[skill];
     let n = 0;
     const html = `
     <div class="container">
       <div class="page-head">
-        <div class="eyebrow">Этап 1</div>
-        <h1>Writing</h1>
+        <div class="eyebrow">Курс</div>
+        <h1>${esc(COURSE.title)}</h1>
         <p class="lead">${esc(COURSE.intro)}</p>
         <div class="row" style="margin-top:20px; gap:16px">
-          <div class="progress grow"><i style="width:${(done / LESSONS.length) * 100}%"></i></div>
-          <span class="small muted">${done} из ${LESSONS.length}</span>
+          <div class="progress grow"><i style="width:${(done / SL.length) * 100}%"></i></div>
+          <span class="small muted">${done} из ${SL.length}</span>
         </div>
+        <div class="row wrap" style="margin-top:20px">${extra}</div>
       </div>
       ${COURSE.modules.map(m => `
         <div class="section">
@@ -197,15 +305,16 @@
   function lessonView(id) {
     const L = LESSONS.find(l => l.id === id);
     if (!L) return { html: `<div class="container empty">Урок не найден.</div>` };
-    const idx = LESSONS.indexOf(L);
-    const S = { step: 0, quiz: {}, order: {}, write: {} };
+    const SL = skillLessons(L.skill);
+    const idx = SL.indexOf(L);
+    const S = { step: 0, quiz: {}, order: {}, write: {}, dict: {} };
     const total = L.steps.length;
 
     const html = `
     <div class="container">
       <div class="lesson-top">
         <div class="row between" style="margin-bottom:12px">
-          <a class="row small muted" href="#/writing" style="gap:6px">${icon('left', 'sm')} ${esc(L.moduleTitle)}</a>
+          <a class="row small muted" href="${courseHref(L.skill)}" style="gap:6px">${icon('left', 'sm')} ${esc(COURSES[L.skill].title)}</a>
           <span class="small muted" id="stepCount"></span>
         </div>
         <div class="progress"><i id="stepBar"></i></div>
@@ -275,7 +384,17 @@
             <button class="btn sm ${w.shown ? 'ghost' : ''}" id="showModel">${w.shown ? 'Скрыть образец' : 'Показать образец'}</button></div>
             ${w.shown ? `<div style="margin-top:16px"><div class="eyebrow">Образец</div><div class="model">${st.model}</div>${st.note ? `<p class="muted small" style="margin-top:10px">${st.note}</p>` : ''}</div>` : ''}`;
         }
+        case 'dictation': {
+          const d = S.dict[si] || (S.dict[si] = { vals: {}, checked: false });
+          return `${st.intro ? `<p class="prose">${st.intro}</p>` : ''}${st.items.map((it, k) => {
+            const v = d.vals[k] || ''; const ok = d.checked && it.a.some(a => a.toLowerCase().replace(/\s+/g, ' ') === v.trim().toLowerCase().replace(/\s+/g, ' '));
+            return `<div class="q"><div class="row" style="gap:10px;margin-bottom:8px"><button class="btn sm ghost" data-say="${k}">${icon('headphones', 'sm')} ${k + 1}</button><span class="small muted">${esc(it.hint || '')}</span></div>
+              <input class="input" data-dict="${k}" value="${esc(v)}" autocomplete="off" autocapitalize="off" spellcheck="false" ${d.checked ? 'disabled' : ''} style="${d.checked ? (ok ? 'border-color:var(--ok);background:var(--ok-bg)' : 'border-color:var(--bad);background:var(--bad-bg)') : ''}">
+              ${d.checked && !ok ? `<div class="why">Правильно: <b>${esc(it.a[0])}</b></div>` : ''}</div>`;
+          }).join('')}<button class="btn sm" id="dictCheck" ${d.checked ? 'disabled' : ''}>Проверить</button>`;
+        }
         case 'practice': {
+          if (st.link) return `<div class="prose">${st.body || ''}</div><a class="card link white" href="${st.link}"><div class="row between"><div class="li-title grow">${esc(st.label)}</div>${icon('right')}</div></a>`;
           const t = task(st.taskId);
           return `<div class="prose">${st.body || ''}</div>
             <a class="card link white" href="#/write/${t.id}">
@@ -305,6 +424,12 @@
         const c = $('#orderCheck'); if (c) c.onclick = () => { o.checked = true; rerenderKeepScroll(); };
         const r = $('#orderReset'); if (r) r.onclick = () => { o.picked = []; o.checked = false; rerenderKeepScroll(); };
       }
+      if (st.type === 'dictation') {
+        const d = S.dict[si];
+        $$('[data-say]').forEach(b => b.onclick = () => TTS.say(st.items[+b.dataset.say].say, 'N'));
+        $$('[data-dict]').forEach(inp => inp.oninput = () => { d.vals[+inp.dataset.dict] = inp.value; });
+        const c = $('#dictCheck'); if (c) c.onclick = () => { d.checked = true; rerenderKeepScroll(); };
+      }
       if (st.type === 'write') {
         const w = S.write[si]; const ta = $('#miniWrite');
         ta.oninput = () => { w.text = ta.value; $('#miniWc').textContent = AI.countWords(ta.value) + ' слов'; };
@@ -319,6 +444,7 @@
       L.steps.forEach((st, si) => {
         if (st.type === 'quiz') st.questions.forEach((q, qi) => { all++; if (S.quiz[si + ':' + qi] === q.a) ok++; });
         if (st.type === 'order') { all++; const o = S.order[si]; if (o && o.checked && o.picked.every((v, k) => v === k)) ok++; }
+        if (st.type === 'dictation') st.items.forEach((it, k) => { all++; const d = S.dict[si]; const v = d && d.checked ? (d.vals[k] || '').trim().toLowerCase().replace(/\s+/g, ' ') : null; if (v && it.a.some(a => a.toLowerCase() === v)) ok++; });
       });
       return { ok, all };
     }
@@ -326,7 +452,7 @@
     function finish() {
       const sc = score();
       Store.completeLesson(L.id, sc.ok, sc.all);
-      const nx = LESSONS[idx + 1];
+      const nx = SL[idx + 1];
       const pct = sc.all ? Math.round(sc.ok / sc.all * 100) : 100;
       return `<div class="step-card" style="text-align:center;padding-top:40px">
         <div style="width:72px;height:72px;border-radius:99px;background:var(--lime);display:grid;place-items:center;margin:0 auto 24px">${icon('check', 'lg')}</div>
@@ -336,10 +462,10 @@
       </div>
       <div class="step-nav">
         <button class="btn ghost" id="again">Ещё раз</button>
-        ${nx ? `<a class="btn" href="#/lesson/${nx.id}">Следующий урок ${icon('right', 'sm')}</a>` : `<a class="btn" href="#/practice">К практике ${icon('right', 'sm')}</a>`}
+        ${nx ? `<a class="btn" href="#/lesson/${nx.id}">Следующий урок ${icon('right', 'sm')}</a>` : `<a class="btn" href="${L.skill === 'writing' ? '#/practice' : L.skill === 'speaking' ? '#/speaking' : '#/tests'}">К практике ${icon('right', 'sm')}</a>`}
       </div>`;
     }
-    function bindFinish() { $('#again').onclick = () => { S.step = 0; S.quiz = {}; S.order = {}; S.write = {}; render(); }; }
+    function bindFinish() { $('#again').onclick = () => { S.step = 0; S.quiz = {}; S.order = {}; S.write = {}; S.dict = {}; render(); }; }
 
     return { html, mount: render };
   }
@@ -674,7 +800,8 @@
         if (s) s.onclick = () => {
           const t1s = TASKS.filter(t => t.type === 't1'), t2s = TASKS.filter(t => t.type === 't2');
           const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-          setExam({ id: 'x' + Date.now().toString(36), t1: pick(t1s).id, t2: pick(t2s).id, start: Date.now(), text: { t1: '', t2: '' }, part: 't1' });
+          const mk = (location.hash.match(/[?&]mock=([^&]+)/) || [])[1] || null;
+          setExam({ id: 'x' + Date.now().toString(36), t1: pick(t1s).id, t2: pick(t2s).id, start: Date.now(), text: { t1: '', t2: '' }, part: 't1', mockId: mk });
           location.hash = '#/exam-run';
         };
         const d = $('#dropExam'); if (d) d.onclick = () => { if (confirm('Отменить экзамен? Текст не сохранится.')) { setExam(null); route(); } };
@@ -749,9 +876,9 @@
       const mins = Math.min(60, Math.max(1, Math.round((Date.now() - X.start) / 60000)));
       ['t2', 't1'].forEach(p => {
         const text = (X.text[p] || '').trim();
-        Store.addEssay({ taskId: T[p].id, type: p, prompt: T[p].prompt, text: text || '(no answer)', words: AI.countWords(text), minutes: mins, mode: 'exam', examId: X.id });
+        Store.addEssay({ taskId: T[p].id, type: p, prompt: T[p].prompt, text: text || '(no answer)', words: AI.countWords(text), minutes: mins, mode: 'exam', examId: X.id, mockId: X.mockId || null });
       });
-      const id = X.id; setExam(null);
+      const id = X.id; if (X.mockId) Store.setMockPart(X.mockId, 'W', X.id); setExam(null);
       if (auto) modal('Time is up', 'Ваши ответы сохранены.', 'OK', () => { location.hash = '#/exam-result/' + id; }, null);
       else location.hash = '#/exam-result/' + id;
     }
@@ -767,7 +894,7 @@
     const t1 = es.find(e => e.type === 't1'), t2 = es.find(e => e.type === 't2');
     const html = `
     <div class="container">
-      <a class="row small muted" href="#/exam" style="gap:6px;margin-bottom:18px">${icon('left', 'sm')} Пробный экзамен</a>
+      <a class="row small muted" href="${es[0].mockId ? '#/mock' : '#/exam'}" style="gap:6px;margin-bottom:18px">${icon('left', 'sm')} ${es[0].mockId ? 'Полный тест' : 'Пробный экзамен'}</a>
       <div class="page-head"><div class="eyebrow">${fmtDate(es[0].date)}</div><h1>Результат экзамена</h1></div>
       <div id="xRes"></div>
     </div>`;
@@ -833,6 +960,12 @@
       </div>
 
       <div class="section">
+        <h2 style="margin-bottom:8px">Голос для Listening и Speaking</h2>
+        <p class="muted">Записи озвучивает голос браузера. Лучше всего звучит в Chrome. Если голос не работает, проверьте, что на телефоне установлен английский синтез речи.</p>
+        <button class="btn ghost" id="sVoice">${icon('headphones', 'sm')} Проверить голос</button>
+      </div>
+
+      <div class="section">
         <h2 style="margin-bottom:8px">Данные</h2>
         <p class="muted">Прогресс хранится в этом браузере. Сделайте копию, чтобы перенести на другое устройство.</p>
         <div class="row wrap">
@@ -843,6 +976,7 @@
       </div>
     </div>`;
     function mount() {
+      $('#sVoice').onclick = async () => { await TTS.say('Hello. This is the voice for your listening test.', 'F1'); await TTS.speak('And this is a second speaker.', 'M1'); };
       $('#sName').oninput = (e) => Store.setSettings({ name: e.target.value.trim() });
       $('#sDate').onchange = (e) => Store.setSettings({ examDate: e.target.value });
       $('#sTarget').onchange = (e) => Store.setSettings({ target: parseFloat(e.target.value) });
